@@ -1,0 +1,187 @@
+<!-- ... existing code ... -->
+    <!-- Firebase Firestore via REST API (HTTP simples, sem erro 'unavailable') -->
+    <script>
+        (function () {
+            const PROJECT_ID = "febace-d9251";
+            const API_KEY = "AIzaSyDWt2VoLDw9dvEfA0DtYsERI8-jlBg_320";
+            const APP_ID = "febace-ceara-oficial";
+            const BASE_URL = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/artifacts/${APP_ID}/public/data`;
+
+            let idToken = null;
+            let syncTimer = null;
+
+            // Remove qualquer Service Worker antigo que possa estar servindo HTML/dados velhos no celular
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.getRegistrations().then((regs) => {
+                    regs.forEach((r) => r.unregister().catch(() => {}));
+                }).catch(() => {});
+            }
+
+            function setCloudIndicator(status, text) {
+                const desk = document.getElementById('cloud-status-desktop');
+                const mob = document.getElementById('cloud-status-mobile');
+                const dotClass = status === 'online' ? 'bg-emerald-400' : (status === 'error' ? 'bg-red-500' : 'bg-amber-400 animate-pulse');
+                const html = `<span class="w-2 h-2 rounded-full ${dotClass}"></span><span>${text}</span>`;
+                if (desk) desk.innerHTML = html;
+                if (mob) {
+                    mob.innerHTML = html;
+                    mob.className = status === 'online'
+                        ? 'md:hidden px-4 py-1.5 text-[11px] font-medium bg-emerald-50 text-emerald-800 border-b border-emerald-100 flex items-center gap-2'
+                        : (status === 'error'
+                            ? 'md:hidden px-4 py-1.5 text-[11px] font-medium bg-red-50 text-red-800 border-b border-red-100 flex items-center gap-2'
+                            : 'md:hidden px-4 py-1.5 text-[11px] font-medium bg-amber-50 text-amber-800 border-b border-amber-100 flex items-center gap-2');
+                }
+            }
+
+            // Converte objeto JS simples para formato de campos do Firestore REST
+            function toFirestoreFields(obj) {
+                const fields = {};
+                for (const [k, v] of Object.entries(obj || {})) {
+                    if (v === null || v === undefined) {
+                        fields[k] = { nullValue: null };
+                    } else if (typeof v === 'boolean') {
+                        fields[k] = { booleanValue: v };
+                    } else if (typeof v === 'number') {
+                        fields[k] = Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+                    } else {
+                        fields[k] = { stringValue: String(v) };
+                    }
+                }
+                return { fields };
+            }
+
+            // Converte documento Firestore REST de volta para objeto JS simples
+            function fromFirestoreDoc(docObj) {
+                const id = (docObj.name || '').split('/').pop();
+                const out = { id };
+                const fields = docObj.fields || {};
+                for (const [k, val] of Object.entries(fields)) {
+                    if ('stringValue' in val) out[k] = val.stringValue;
+                    else if ('integerValue' in val) out[k] = Number(val.integerValue);
+                    else if ('doubleValue' in val) out[k] = Number(val.doubleValue);
+                    else if ('booleanValue' in val) out[k] = val.booleanValue;
+                    else if ('nullValue' in val) out[k] = null;
+                }
+                return out;
+            }
+
+            async function ensureAuth() {
+                if (idToken) return idToken;
+                const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${API_KEY}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ returnSecureToken: true })
+                });
+                if (!res.ok) {
+                    const errData = await res.json().catch(() => ({}));
+                    throw new Error(errData?.error?.message || `HTTP ${res.status}`);
+                }
+                const data = await res.json();
+                idToken = data.idToken;
+                return idToken;
+            }
+
+            function authHeaders() {
+                return idToken ? { 'Authorization': `Bearer ${idToken}`, 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json' };
+            }
+
+            async function fetchCollection(colName) {
+                await ensureAuth();
+                const res = await fetch(`${BASE_URL}/${colName}?pageSize=300`, {
+                    method: 'GET',
+                    headers: authHeaders()
+                });
+                if (!res.ok) {
+                    const errData = await res.json().catch(() => ({}));
+                    throw new Error(errData?.error?.message || `HTTP ${res.status}`);
+                }
+                const data = await res.json();
+                return (data.documents || []).map(fromFirestoreDoc);
+            }
+
+            async function saveDocument(colName, item) {
+                await ensureAuth();
+                const res = await fetch(`${BASE_URL}/${colName}/${encodeURIComponent(item.id)}`, {
+                    method: 'PATCH',
+                    headers: authHeaders(),
+                    body: JSON.stringify(toFirestoreFields(item))
+                });
+                if (!res.ok) {
+                    const errData = await res.json().catch(() => ({}));
+                    throw new Error(errData?.error?.message || `HTTP ${res.status}`);
+                }
+            }
+
+            async function deleteDocument(colName, id) {
+                await ensureAuth();
+                const res = await fetch(`${BASE_URL}/${colName}/${encodeURIComponent(id)}`, {
+                    method: 'DELETE',
+                    headers: authHeaders()
+                });
+                if (!res.ok && res.status !== 404) {
+                    const errData = await res.json().catch(() => ({}));
+                    throw new Error(errData?.error?.message || `HTTP ${res.status}`);
+                }
+            }
+
+            async function syncAll(showNotification = false) {
+                try {
+                    const [cList, aList, accList] = await Promise.all([
+                        fetchCollection('clubs'),
+                        fetchCollection('athletes'),
+                        fetchCollection('clubAccounts')
+                    ]);
+                    if (window.applyCloudClubs) window.applyCloudClubs(cList);
+                    if (window.applyCloudAthletes) window.applyCloudAthletes(aList);
+                    if (window.applyCloudAccounts) window.applyCloudAccounts(accList);
+                    setCloudIndicator('online', `Nuvem ao vivo (${cList.length} clubes)`);
+                    if (showNotification && window.showToast) {
+                        window.showToast(`Sincronizado: ${cList.length} clubes e ${aList.length} atletas.`);
+                    }
+                } catch (e) {
+                    console.error('Erro REST sync:', e);
+                    setCloudIndicator('error', `Erro: ${e.message || 'rede'}`);
+                    if (showNotification && window.showToast) {
+                        window.showToast(`Erro ao sincronizar: ${e.message}`, true);
+                    }
+                }
+            }
+
+            // Funções globais chamadas pelos formulários e botões
+            window.cloudSaveClub = (c) => saveDocument('clubs', c).catch(e => window.showToast(`Erro ao salvar clube: ${e.message}`, true));
+            window.cloudDeleteClub = (id) => deleteDocument('clubs', id).catch(console.error);
+
+            window.cloudSaveAthlete = (a) => saveDocument('athletes', a).catch(e => window.showToast(`Erro ao salvar atleta: ${e.message}`, true));
+            window.cloudDeleteAthlete = (id) => deleteDocument('athletes', id).catch(console.error);
+
+            window.cloudSaveAccount = (acc) => saveDocument('clubAccounts', acc).catch(e => window.showToast(`Erro ao salvar conta: ${e.message}`, true));
+            window.cloudDeleteAccount = (id) => deleteDocument('clubAccounts', id).catch(console.error);
+
+            window.cloudPushAll = async (clubsList, athletesList, accountsList) => {
+                try {
+                    setCloudIndicator('connecting', 'Enviando p/ nuvem...');
+                    for (const c of clubsList) await saveDocument('clubs', c);
+                    for (const a of athletesList) await saveDocument('athletes', a);
+                    for (const acc of accountsList) await saveDocument('clubAccounts', acc);
+                    setCloudIndicator('online', `Nuvem ao vivo (${clubsList.length} clubes)`);
+                    window.showToast('Tudo enviado para a nuvem com sucesso!');
+                } catch (e) {
+                    console.error(e);
+                    setCloudIndicator('error', `Erro envio: ${e.message}`);
+                    window.showToast(`Erro ao enviar: ${e.message}`, true);
+                }
+            };
+
+            window.cloudPullAll = () => syncAll(true);
+
+            // Inicializa e atualiza automaticamente a cada 15 segundos
+            (async function initRestCloud() {
+                setCloudIndicator('connecting', 'Conectando à nuvem...');
+                await syncAll(false);
+                if (syncTimer) clearInterval(syncTimer);
+                syncTimer = setInterval(() => syncAll(false), 15000);
+            })();
+        })();
+    </script>
+</body>
+</html>
