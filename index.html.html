@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#047857">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="FEBACE">
+    <title>Gestão FEBACE - Badminton Ceará</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+    <script>
+        // Manifesto PWA dinâmico para instalação como App no celular
+        const pwaManifest = {
+            name: "FEBACE - Gestão de Badminton",
+            short_name: "FEBACE",
+            start_url: ".",
+            display: "standalone",
+            background_color: "#064e3b",
+            theme_color: "#047857",
+            icons: [{
+                src: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'><rect width='192' height='192' rx='36' fill='%23047857'/><text x='50%' y='55%' font-size='90' text-anchor='middle' dominant-baseline='middle' fill='white'>🏸</text></svg>`),
+                sizes: "192x192",
+                type: "image/svg+xml"
+            }]
+        };
+        const manifestBlob = new Blob([JSON.stringify(pwaManifest)], { type: 'application/json' });
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = URL.createObjectURL(manifestBlob);
+        document.head.appendChild(link);
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased">
+
+    <!-- Toast de Notificação -->
+    <div id="toast" class="fixed bottom-5 right-5 z-[100] hidden items-center gap-2 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl text-sm font-medium transition-all duration-300">
+        <i id="toast-icon" class="fa-solid fa-circle-info text-emerald-400"></i>
+        <span id="toast-msg">Notificação</span>
+    </div>
+
+    <!-- Tela de Login -->
+    <div id="login-screen" class="min-h-screen flex items-center justify-center bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-900 p-4">
+        <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl p-8">
+            <div class="text-center mb-6">
+                <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-emerald-100 text-emerald-700 text-3xl mb-3 shadow-inner">
+                    🏸
+                </div>
+                <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">FEBACE</h1>
+                <p class="text-sm text-slate-500 mt-1">Federação de Badminton do Ceará</p>
+            </div>
+
+            <form id="login-form" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Usuário / E-mail / Admin</label>
+                    <input id="login-user" type="text" required placeholder="admin ou usuário do clube"
+                        class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Senha</label>
+                    <input id="login-pass" type="password" required placeholder="••••••••"
+                        class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none text-sm">
+                </div>
+                <p id="login-error" class="hidden text-xs text-red-600 font-medium text-center"></p>
+                <button type="submit"
+                    class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-lg shadow-emerald-600/30 transition">
+                    Entrar no Sistema
+                </button>
+            </form>
+
+            <div class="mt-6 pt-5 border-t border-slate-100 text-center">
+                <button type="button" onclick="enterPublicMode()"
+                    class="text-xs font-semibold text-emerald-700 hover:text-emerald-800 underline">
+                    Acessar como Visitante (Somente Leitura)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Aplicação Principal -->
+    <div id="app-screen" class="hidden min-h-screen flex flex-col md:flex-row">
+        <!-- Menu Lateral (Desktop) -->
+        <aside class="hidden md:flex md:flex-col md:w-64 bg-emerald-950 text-white min-h-screen p-5 justify-between">
+            <div>
+                <div class="flex items-center gap-3 pb-6 border-b border-emerald-800/60">
+                    <span class="text-2xl">🏸</span>
+                    <div>
+                        <h2 class="font-bold text-lg leading-none">FEBACE</h2>
+                        <span class="text-xs text-emerald-300">Gestão Estadual</span>
+                    </div>
+                </div>
+
+                <nav class="mt-6 space-y-1.5">
+                    <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-btn w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium bg-emerald-800 text-white">
+                        <i class="fa-solid fa-chart-pie w-4"></i> Painel Geral
+                    </button>
+                    <button onclick="switchTab('clubs')" id="nav-clubs" class="nav-btn w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-emerald-200 hover:bg-emerald-900">
+                        <i class="fa-solid fa-shield-halved w-4"></i> Clubes Filiados
+                    </button>
+                    <button onclick="switchTab('athletes')" id="nav-athletes" class="nav-btn w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-emerald-200 hover:bg-emerald-900">
+                        <i class="fa-solid fa-users w-4"></i> Atletas
+                    </button>
+                    <button onclick="switchTab('accounts')" id="nav-accounts" class="admin-only nav-btn w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-emerald-200 hover:bg-emerald-900">
+                        <i class="fa-solid fa-user-lock w-4"></i> Contas de Clubes
+                    </button>
+                </nav>
+            </div>
+
+            <!-- Rodapé Sidebar: Status da Nuvem & Ações -->
+            <div class="pt-4 border-t border-emerald-800/60 space-y-2">
+                <div id="cloud-status-desktop" class="flex items-center gap-2 text-xs px-3 py-2 rounded-lg bg-emerald-900/70 text-emerald-200">
+                    <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span>Conectando à nuvem...</span>
+                </div>
+                <button onclick="forcePushToCloud()" class="admin-only w-full py-2 px-3 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-xs transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-cloud-arrow-up"></i> Enviar Tudo p/ Nuvem
+                </button>
+                <button onclick="forcePullFromCloud()" class="w-full py-2 px-3 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-white font-semibold text-xs transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-cloud-arrow-down"></i> Atualizar da Nuvem
+                </button>
+                <button onclick="clearLocalAndSync()" class="w-full py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-rotate"></i> Limpar Cache Local
+                </button>
+                <div class="pt-2 flex items-center justify-between text-xs text-emerald-300">
+                    <span id="user-badge-desktop" class="truncate font-semibold">Admin</span>
+                    <button onclick="logout()" class="text-red-300 hover:text-red-200 font-semibold">Sair</button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Conteúdo Principal -->
+        <div class="flex-1 flex flex-col min-w-0">
+            <!-- Header Mobile + Desktop -->
+            <header class="bg-white border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-30">
+                <div class="flex items-center gap-2">
+                    <span class="text-xl md:hidden">🏸</span>
+                    <h1 id="page-title" class="font-bold text-slate-800 text-base md:text-lg">Painel Geral</h1>
+                </div>
+
+                <!-- Controles visíveis no Celular -->
+                <div class="flex items-center gap-2 md:hidden">
+                    <button onclick="forcePullFromCloud()" title="Atualizar da Nuvem" class="px-2.5 py-1.5 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-semibold flex items-center gap-1">
+                        <i class="fa-solid fa-cloud-arrow-down"></i> Sync
+                    </button>
+                    <button onclick="clearLocalAndSync()" title="Limpar Cache Local" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold flex items-center gap-1">
+                        <i class="fa-solid fa-rotate"></i> Cache
+                    </button>
+                    <button onclick="logout()" class="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-600 text-xs font-semibold">
+                        Sair
+                    </button>
+                </div>
+
+                <!-- Abas Mobile -->
+                <div class="w-full flex gap-1.5 overflow-x-auto no-scrollbar pt-1 md:hidden">
+                    <button onclick="switchTab('dashboard')" class="mob-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white whitespace-nowrap">Painel</button>
+                    <button onclick="switchTab('clubs')" class="mob-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 whitespace-nowrap">Clubes</button>
+                    <button onclick="switchTab('athletes')" class="mob-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 whitespace-nowrap">Atletas</button>
+                    <button onclick="switchTab('accounts')" class="admin-only mob-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 whitespace-nowrap">Contas</button>
+                    <button onclick="forcePushToCloud()" class="admin-only px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-400 text-slate-900 whitespace-nowrap">↑ Enviar Nuvem</button>
+                </div>
+            </header>
+
+            <!-- Barra de Status Nuvem Mobile -->
+            <div id="cloud-status-mobile" class="md:hidden px-4 py-1.5 text-[11px] font-medium bg-amber-50 text-amber-800 border-b border-amber-100 flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                <span>Conectando à nuvem...</span>
+            </div>
+
+            <!-- Área de Conteúdo -->
+            <main class="p-4 md:p-6 max-w-7xl w-full mx-auto space-y-6">
+                <!-- TAB: DASHBOARD -->
+                <section id="tab-dashboard" class="space-y-6">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                            <p class="text-xs font-semibold text-slate-500 uppercase">Clubes Filiados</p>
+                            <p id="stat-clubs" class="text-3xl font-extrabold text-emerald-700 mt-1">0</p>
+                        </div>
+                        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                            <p class="text-xs font-semibold text-slate-500 uppercase">Atletas Cadastrados</p>
+                            <p id="stat-athletes" class="text-3xl font-extrabold text-blue-700 mt-1">0</p>
+                        </div>
+                        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                            <p class="text-xs font-semibold text-slate-500 uppercase">Contas de Clubes</p>
+                            <p id="stat-accounts" class="text-3xl font-extrabold text-amber-600 mt-1">0</p>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                        <h3 class="font-bold text-slate-800 mb-3">Últimos Atletas Cadastrados</h3>
+                        <div id="recent-athletes-list" class="divide-y divide-slate-100 text-sm text-slate-600">
+                            <p class="py-4 text-center text-slate-400">Nenhum atleta cadastrado ainda.</p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- TAB: CLUBES -->
+                <section id="tab-clubs" class="hidden space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <input id="search-clubs" oninput="renderClubs()" type="text" placeholder="Buscar clube ou cidade..."
+                            class="w-full sm:w-72 px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm outline-none focus:ring-2 focus:ring-emerald-500">
+                        <button onclick="openClubModal()" class="can-edit px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm flex items-center gap-2">
+                            <i class="fa-solid fa-plus"></i> Novo Clube
+                        </button>
+                    </div>
+                    <div id="clubs-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+                </section>
+
+                <!-- TAB: ATLETAS -->
+                <section id="tab-athletes" class="hidden space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <input id="search-athletes" oninput="renderAthletes()" type="text" placeholder="Buscar atleta, clube ou categoria..."
+                            class="w-full sm:w-72 px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm outline-none focus:ring-2 focus:ring-emerald-500">
+                        <button onclick="openAthleteModal()" class="can-edit px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm flex items-center gap-2">
+                            <i class="fa-solid fa-plus"></i> Novo Atleta
+                        </button>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                                <tr>
+                                    <th class="px-4 py-3">Nome</th>
+                                    <th class="px-4 py-3">Clube</th>
+                                    <th class="px-4 py-3">Categoria</th>
+                                    <th class="px-4 py-3">Nascimento</th>
+                                    <th class="px-4 py-3 text-right can-edit">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="athletes-tbody" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- TAB: CONTAS DE CLUBES (ADMIN) -->
+                <section id="tab-accounts" class="hidden space-y-4">
+                    <div class="flex justify-end">
+                        <button onclick="openAccountModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm flex items-center gap-2">
+                            <i class="fa-solid fa-user-plus"></i> Nova Conta de Clube
+                        </button>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                                <tr>
+                                    <th class="px-4 py-3">Usuário (Login)</th>
+                                    <th class="px-4 py-3">Clube Vinculado</th>
+                                    <th class="px-4 py-3 text-right">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="accounts-tbody" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <!-- Modal: Clube -->
+    <div id="modal-club" class="fixed inset-0 bg-slate-900/60 hidden items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
+            <h3 id="modal-club-title" class="text-lg font-bold text-slate-800 mb-4">Cadastrar Clube</h3>
+            <form id="form-club" class="space-y-3">
+                <input type="hidden" id="club-id">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Nome do Clube</label>
+                    <input id="club-name" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Cidade</label>
+                    <input id="club-city" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Responsável / Contato</label>
+                    <input id="club-contact" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div class="flex justify-end gap-2 pt-3">
+                    <button type="button" onclick="closeModal('modal-club')" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold">Salvar Clube</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Atleta -->
+    <div id="modal-athlete" class="fixed inset-0 bg-slate-900/60 hidden items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
+            <h3 id="modal-athlete-title" class="text-lg font-bold text-slate-800 mb-4">Cadastrar Atleta</h3>
+            <form id="form-athlete" class="space-y-3">
+                <input type="hidden" id="athlete-id">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Nome Completo</label>
+                    <input id="athlete-name" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Clube</label>
+                    <select id="athlete-club" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-emerald-500 bg-white"></select>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Categoria</label>
+                        <select id="athlete-category" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
+                            <option>Sub-11</option>
+                            <option>Sub-13</option>
+                            <option>Sub-15</option>
+                            <option>Sub-17</option>
+                            <option>Sub-19</option>
+                            <option>Adulto</option>
+                            <option>Master</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Data de Nascimento</label>
+                        <input id="athlete-birth" type="date" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-3">
+                    <button type="button" onclick="closeModal('modal-athlete')" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold">Salvar Atleta</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Conta de Clube -->
+    <div id="modal-account" class="fixed inset-0 bg-slate-900/60 hidden items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
+            <h3 class="text-lg font-bold text-slate-800 mb-4">Nova Conta de Clube</h3>
+            <form id="form-account" class="space-y-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Usuário (login)</label>
+                    <input id="account-user" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Senha</label>
+                    <input id="account-pass" type="password" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Clube Vinculado</label>
+                    <select id="account-club" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-emerald-500 bg-white"></select>
+                </div>
+                <div class="flex justify-end gap-2 pt-3">
+                    <button type="button" onclick="closeModal('modal-account')" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold">Criar Conta</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Lógica da Aplicação -->
+    <script>
+        // Estado principal em memória (sincronizado com a nuvem e backup local)
+        let clubs = JSON.parse(localStorage.getItem('febace_clubs') || '[]');
+        let athletes = JSON.parse(localStorage.getItem('febace_athletes') || '[]');
+        let clubAccounts = JSON.parse(localStorage.getItem('febace_accounts') || '[]');
+        let currentUser = JSON.parse(localStorage.getItem('febace_user') || 'null');
+
+        // Toast helper
+        window.showToast = function (msg, isError = false) {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toast-icon');
+            document.getElementById('toast-msg').textContent = msg;
+            icon.className = isError
+                ? 'fa-solid fa-triangle-exclamation text-red-400'
+                : 'fa-solid fa-circle-check text-emerald-400';
+            toast.classList.remove('hidden');
+            toast.classList.add('flex');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+                toast.classList.remove('flex');
+            }, 3500);
+        };
+
+        // Aplicar atualizações vindas da nuvem diretamente nas variáveis locais
+        window.applyCloudClubs = function (list) {
+            clubs = Array.isArray(list) ? list : [];
+            localStorage.setItem('febace_clubs', JSON.stringify(clubs));
+            refreshUI();
+        };
+
+        window.applyCloudAthletes = function (list) {
+            athletes = Array.isArray(list) ? list : [];
+            localStorage.setItem('febace_athletes', JSON.stringify(athletes));
+            refreshUI();
+        };
+
+        window.applyCloudAccounts = function (list) {
+            clubAccounts = Array.isArray(list) ? list : [];
+            localStorage.setItem('febace_accounts', JSON.stringify(clubAccounts));
+            refreshUI();
+        };
+
+        function persistLocal() {
+            localStorage.setItem('febace_clubs', JSON.stringify(clubs));
+            localStorage.setItem('febace_athletes', JSON.stringify(athletes));
+            localStorage.setItem('febace_accounts', JSON.stringify(clubAccounts));
+        }
+
+        // Login e Sessão Persistente
+        document.getElementById('login-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const u = document.getElementById('login-user').value.trim().toLowerCase();
+            const p = document.getElementById('login-pass').value.trim();
+            const err = document.getElementById('login-error');
+
+            if ((u === 'admin' || u === 'febace') && p === '14035670') {
+                currentUser = { role: 'admin', name: 'Administrador FEBACE', username: 'admin' };
+                localStorage.setItem('febace_user', JSON.stringify(currentUser));
+                err.classList.add('hidden');
+                enterApp();
+                return;
+            }
+
+            const acc = clubAccounts.find(a => a.username.toLowerCase() === u && a.password === p);
+            if (acc) {
+                currentUser = { role: 'club', name: acc.clubName || acc.username, username: acc.username, clubId: acc.clubId };
+                localStorage.setItem('febace_user', JSON.stringify(currentUser));
+                err.classList.add('hidden');
+                enterApp();
+                return;
+            }
+
+            err.textContent = 'Usuário ou senha inválidos.';
+            err.classList.remove('hidden');
+        });
+
+        function enterPublicMode() {
+            currentUser = { role: 'public', name: 'Visitante', username: 'visitante' };
+            localStorage.setItem('febace_user', JSON.stringify(currentUser));
+            enterApp();
+        }
+
+        function enterApp() {
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('app-screen').classList.remove('hidden');
+            document.getElementById('user-badge-desktop').textContent = currentUser.name;
+
+            document.querySelectorAll('.admin-only').forEach(el => {
+                el.classList.toggle('hidden', currentUser.role !== 'admin');
+            });
+            document.querySelectorAll('.can-edit').forEach(el => {
+                el.classList.toggle('hidden', currentUser.role === 'public');
+            });
+            refreshUI();
+        }
+
+        function logout() {
+            currentUser = null;
+            localStorage.removeItem('febace_user');
+            document.getElementById('app-screen').classList.add('hidden');
+            document.getElementById('login-screen').classList.remove('hidden');
+        }
+
+        // Navegação por Abas
+        function switchTab(tab) {
+            ['dashboard', 'clubs', 'athletes', 'accounts'].forEach(t => {
+                document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+            });
+            const titles = {
+                dashboard: 'Painel Geral',
+                clubs: 'Clubes Filiados',
+                athletes: 'Atletas',
+                accounts: 'Contas de Clubes'
+            };
+            document.getElementById('page-title').textContent = titles[tab] || 'FEBACE';
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('bg-emerald-800', 'text-white');
+                btn.classList.add('text-emerald-200');
+            });
+            const active = document.getElementById(`nav-${tab}`);
+            if (active) {
+                active.classList.add('bg-emerald-800', 'text-white');
+                active.classList.remove('text-emerald-200');
+            }
+        }
+
+        function openModal(id) {
+            const m = document.getElementById(id);
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+        }
+        function closeModal(id) {
+            const m = document.getElementById(id);
+            m.classList.add('hidden');
+            m.classList.remove('flex');
+        }
+
+        // Renderizações
+        function refreshUI() {
+            document.getElementById('stat-clubs').textContent = clubs.length;
+            document.getElementById('stat-athletes').textContent = athletes.length;
+            document.getElementById('stat-accounts').textContent = clubAccounts.length;
+            renderDashboard();
+            renderClubs();
+            renderAthletes();
+            renderAccounts();
+        }
+
+        function renderDashboard() {
+            const box = document.getElementById('recent-athletes-list');
+            if (athletes.length === 0) {
+                box.innerHTML = '<p class="py-4 text-center text-slate-400">Nenhum atleta cadastrado ainda.</p>';
+                return;
+            }
+            box.innerHTML = athletes.slice(0, 6).map(a => `
+                <div class="py-2.5 flex items-center justify-between">
+                    <div>
+                        <p class="font-semibold text-slate-800">${a.name}</p>
+                        <p class="text-xs text-slate-500">${a.clubName || 'Sem clube'} • ${a.category || '-'}</p>
+                    </div>
+                    <span class="text-xs px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-semibold">${a.category || 'Geral'}</span>
+                </div>
+            `).join('');
+        }
+
+        function renderClubs() {
+            const q = (document.getElementById('search-clubs')?.value || '').toLowerCase();
+            const filtered = clubs.filter(c =>
+                (c.name || '').toLowerCase().includes(q) || (c.city || '').toLowerCase().includes(q)
+            );
+            const grid = document.getElementById('clubs-grid');
+            if (filtered.length === 0) {
+                grid.innerHTML = '<div class="col-span-full bg-white rounded-2xl p-8 text-center text-slate-400 border border-slate-200">Nenhum clube encontrado.</div>';
+                return;
+            }
+            const canEdit = currentUser && currentUser.role !== 'public';
+            grid.innerHTML = filtered.map(c => `
+                <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between gap-3">
+                    <div>
+                        <h4 class="font-bold text-slate-900 text-base">${c.name}</h4>
+                        <p class="text-xs text-slate-500 mt-0.5"><i class="fa-solid fa-location-dot mr-1 text-emerald-600"></i>${c.city || '-'}</p>
+                        <p class="text-xs text-slate-500 mt-1"><i class="fa-solid fa-phone mr-1 text-emerald-600"></i>${c.contact || 'Sem contato'}</p>
+                    </div>
+                    ${canEdit ? `
+                    <div class="flex gap-2 pt-3 border-t border-slate-100">
+                        <button onclick="openClubModal('${c.id}')" class="flex-1 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Editar</button>
+                        <button onclick="deleteClub('${c.id}')" class="flex-1 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold">Excluir</button>
+                    </div>` : ''}
+                </div>
+            `).join('');
+        }
+
+        function renderAthletes() {
+            const q = (document.getElementById('search-athletes')?.value || '').toLowerCase();
+            const filtered = athletes.filter(a =>
+                (a.name || '').toLowerCase().includes(q) ||
+                (a.clubName || '').toLowerCase().includes(q) ||
+                (a.category || '').toLowerCase().includes(q)
+            );
+            const tbody = document.getElementById('athletes-tbody');
+            const canEdit = currentUser && currentUser.role !== 'public';
+            if (filtered.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">Nenhum atleta encontrado.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = filtered.map(a => `
+                <tr class="hover:bg-slate-50">
+                    <td class="px-4 py-3 font-semibold text-slate-800">${a.name}</td>
+                    <td class="px-4 py-3 text-slate-600">${a.clubName || '-'}</td>
+                    <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">${a.category || '-'}</span></td>
+                    <td class="px-4 py-3 text-slate-500">${a.birth || '-'}</td>
+                    ${canEdit ? `
+                    <td class="px-4 py-3 text-right whitespace-nowrap">
+                        <button onclick="openAthleteModal('${a.id}')" class="text-xs font-semibold text-blue-600 hover:underline mr-3">Editar</button>
+                        <button onclick="deleteAthlete('${a.id}')" class="text-xs font-semibold text-red-600 hover:underline">Excluir</button>
+                    </td>` : ''}
+                </tr>
+            `).join('');
+        }
+
+        function renderAccounts() {
+            const tbody = document.getElementById('accounts-tbody');
+            if (clubAccounts.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="3" class="px-4 py-6 text-center text-slate-400">Nenhuma conta de clube criada.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = clubAccounts.map(acc => `
+                <tr class="hover:bg-slate-50">
+                    <td class="px-4 py-3 font-semibold text-slate-800">${acc.username}</td>
+                    <td class="px-4 py-3 text-slate-600">${acc.clubName || '-'}</td>
+                    <td class="px-4 py-3 text-right">
+                        <button onclick="deleteAccount('${acc.id}')" class="text-xs font-semibold text-red-600 hover:underline">Excluir</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // CRUD Clubes
+        function openClubModal(id = null) {
+            document.getElementById('club-id').value = id || '';
+            if (id) {
+                const c = clubs.find(x => x.id === id);
+                document.getElementById('modal-club-title').textContent = 'Editar Clube';
+                document.getElementById('club-name').value = c?.name || '';
+                document.getElementById('club-city').value = c?.city || '';
+                document.getElementById('club-contact').value = c?.contact || '';
+            } else {
+                document.getElementById('modal-club-title').textContent = 'Cadastrar Clube';
+                document.getElementById('form-club').reset();
+            }
+            openModal('modal-club');
+        }
+
+        document.getElementById('form-club').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('club-id').value || ('club_' + Date.now());
+            const club = {
+                id,
+                name: document.getElementById('club-name').value.trim(),
+                city: document.getElementById('club-city').value.trim(),
+                contact: document.getElementById('club-contact').value.trim()
+            };
+            const idx = clubs.findIndex(x => x.id === id);
+            if (idx >= 0) clubs[idx] = club; else clubs.push(club);
+            persistLocal();
+            refreshUI();
+            closeModal('modal-club');
+            if (window.cloudSaveClub) await window.cloudSaveClub(club);
+            showToast('Clube salvo!');
+        });
+
+        async function deleteClub(id) {
+            clubs = clubs.filter(c => c.id !== id);
+            persistLocal();
+            refreshUI();
+            if (window.cloudDeleteClub) await window.cloudDeleteClub(id);
+            showToast('Clube removido.');
+        }
+
+        // CRUD Atletas
+        function openAthleteModal(id = null) {
+            const sel = document.getElementById('athlete-club');
+            sel.innerHTML = clubs.length
+                ? clubs.map(c => `<option value="${c.id}">${c.name}</option>`).join('')
+                : '<option value="">Cadastre um clube primeiro</option>';
+
+            document.getElementById('athlete-id').value = id || '';
+            if (id) {
+                const a = athletes.find(x => x.id === id);
+                document.getElementById('modal-athlete-title').textContent = 'Editar Atleta';
+                document.getElementById('athlete-name').value = a?.name || '';
+                document.getElementById('athlete-club').value = a?.clubId || '';
+                document.getElementById('athlete-category').value = a?.category || 'Adulto';
+                document.getElementById('athlete-birth').value = a?.birth || '';
+            } else {
+                document.getElementById('modal-athlete-title').textContent = 'Cadastrar Atleta';
+                document.getElementById('form-athlete').reset();
+            }
+            openModal('modal-athlete');
+        }
+
+        document.getElementById('form-athlete').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('athlete-id').value || ('ath_' + Date.now());
+            const clubId = document.getElementById('athlete-club').value;
+            const clubObj = clubs.find(c => c.id === clubId);
+            const athlete = {
+                id,
+                name: document.getElementById('athlete-name').value.trim(),
+                clubId,
+                clubName: clubObj ? clubObj.name : 'Sem clube',
+                category: document.getElementById('athlete-category').value,
+                birth: document.getElementById('athlete-birth').value
+            };
+            const idx = athletes.findIndex(x => x.id === id);
+            if (idx >= 0) athletes[idx] = athlete; else athletes.push(athlete);
+            persistLocal();
+            refreshUI();
+            closeModal('modal-athlete');
+            if (window.cloudSaveAthlete) await window.cloudSaveAthlete(athlete);
+            showToast('Atleta salvo!');
+        });
+
+        async function deleteAthlete(id) {
+            athletes = athletes.filter(a => a.id !== id);
+            persistLocal();
+            refreshUI();
+            if (window.cloudDeleteAthlete) await window.cloudDeleteAthlete(id);
+            showToast('Atleta removido.');
+        }
+
+        // CRUD Contas de Clubes
+        function openAccountModal() {
+            const sel = document.getElementById('account-club');
+            sel.innerHTML = clubs.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+            document.getElementById('form-account').reset();
+            openModal('modal-account');
+        }
+
+        document.getElementById('form-account').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const clubId = document.getElementById('account-club').value;
+            const clubObj = clubs.find(c => c.id === clubId);
+            const acc = {
+                id: 'acc_' + Date.now(),
+                username: document.getElementById('account-user').value.trim(),
+                password: document.getElementById('account-pass').value.trim(),
+                clubId,
+                clubName: clubObj ? clubObj.name : ''
+            };
+            clubAccounts.push(acc);
+            persistLocal();
+            refreshUI();
+            closeModal('modal-account');
+            if (window.cloudSaveAccount) await window.cloudSaveAccount(acc);
+            showToast('Conta de clube criada!');
+        });
+
+        async function deleteAccount(id) {
+            clubAccounts = clubAccounts.filter(a => a.id !== id);
+            persistLocal();
+            refreshUI();
+            if (window.cloudDeleteAccount) await window.cloudDeleteAccount(id);
+            showToast('Conta removida.');
+        }
+
+        // Ações Manuais de Nuvem
+        async function forcePushToCloud() {
+            if (window.cloudPushAll) {
+                await window.cloudPushAll(clubs, athletes, clubAccounts);
+            }
+        }
+        async function forcePullFromCloud() {
+            if (window.cloudPullAll) {
+                await window.cloudPullAll();
+            }
+        }
+        async function clearLocalAndSync() {
+            localStorage.removeItem('febace_clubs');
+            localStorage.removeItem('febace_athletes');
+            localStorage.removeItem('febace_accounts');
+            clubs = [];
+            athletes = [];
+            clubAccounts = [];
+            refreshUI();
+            showToast('Cache limpo! Baixando da nuvem...');
+            if (window.cloudPullAll) await window.cloudPullAll();
+        }
+
+        // Auto-login se já houver sessão salva
+        if (currentUser) {
+            enterApp();
+        }
+    </script>
+
+    <!-- Firebase Firestore (Sincronização em Tempo Real) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, setDoc, deleteDoc, getDocsFromServer, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Sua chave do Firebase já configurada
+        const FIREBASE_CONFIG_MANUAL = {
+            apiKey: "AIzaSyDWt2VoLDw9dvEfA0DtYsERI8-jlBg_320",
+            authDomain: "febace-d9251.firebaseapp.com",
+            projectId: "febace-d9251",
+            storageBucket: "febace-d9251.firebasestorage.app",
+            messagingSenderId: "909021024626",
+            appId: "1:909021024626:web:ea79155ceaf50e041e8deb"
+        };
+
+        // ID fixo para garantir que computador e celular usem exatamente o mesmo caminho
+        const appId = 'febace-ceara-oficial';
+
+        // Remove qualquer Service Worker antigo que possa estar servindo HTML/dados velhos no celular
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then((regs) => {
+                regs.forEach((r) => r.unregister().catch(() => {}));
+            }).catch(() => {});
+        }
+
+        function setCloudIndicator(status, text) {
+            const desk = document.getElementById('cloud-status-desktop');
+            const mob = document.getElementById('cloud-status-mobile');
+            const dotClass = status === 'online' ? 'bg-emerald-400' : (status === 'error' ? 'bg-red-500' : 'bg-amber-400 animate-pulse');
+            const html = `<span class="w-2 h-2 rounded-full ${dotClass}"></span><span>${text}</span>`;
+            if (desk) desk.innerHTML = html;
+            if (mob) {
+                mob.innerHTML = html;
+                mob.className = status === 'online'
+                    ? 'md:hidden px-4 py-1.5 text-[11px] font-medium bg-emerald-50 text-emerald-800 border-b border-emerald-100 flex items-center gap-2'
+                    : (status === 'error'
+                        ? 'md:hidden px-4 py-1.5 text-[11px] font-medium bg-red-50 text-red-800 border-b border-red-100 flex items-center gap-2'
+                        : 'md:hidden px-4 py-1.5 text-[11px] font-medium bg-amber-50 text-amber-800 border-b border-amber-100 flex items-center gap-2');
+            }
+        }
+
+        async function initCloudStorage() {
+            try {
+                const app = initializeApp(FIREBASE_CONFIG_MANUAL);
+                const auth = getAuth(app);
+                const db = getFirestore(app);
+
+                await signInAnonymously(auth);
+
+                const getClubsCol = () => collection(db, 'artifacts', appId, 'public', 'data', 'clubs');
+                const getAthletesCol = () => collection(db, 'artifacts', appId, 'public', 'data', 'athletes');
+                const getClubAccountsCol = () => collection(db, 'artifacts', appId, 'public', 'data', 'clubAccounts');
+
+                // Listener em tempo real: Clubes (fonte única da verdade)
+                onSnapshot(getClubsCol(), { includeMetadataChanges: true }, (snapshot) => {
+                    const cloudClubs = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                    if (window.applyCloudClubs) window.applyCloudClubs(cloudClubs);
+                    const origem = snapshot.metadata.fromCache ? 'cache' : 'servidor';
+                    setCloudIndicator('online', `Nuvem ao vivo (${cloudClubs.length} clubes • ${origem})`);
+                }, (error) => {
+                    console.error('Erro ao sincronizar clubes:', error);
+                    setCloudIndicator('error', `Erro clubes: ${error.code || 'permissão'}`);
+                    window.showToast(`Erro clubes: ${error.code || error.message}`, true);
+                });
+
+                // Listener em tempo real: Atletas (fonte única da verdade)
+                onSnapshot(getAthletesCol(), (snapshot) => {
+                    const cloudAthletes = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                    if (window.applyCloudAthletes) window.applyCloudAthletes(cloudAthletes);
+                }, (error) => {
+                    console.error('Erro ao sincronizar atletas:', error);
+                    setCloudIndicator('error', `Erro atletas: ${error.code || 'permissão'}`);
+                });
+
+                // Listener em tempo real: Contas de Clubes (fonte única da verdade)
+                onSnapshot(getClubAccountsCol(), (snapshot) => {
+                    const cloudAccounts = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                    if (window.applyCloudAccounts) window.applyCloudAccounts(cloudAccounts);
+                }, (error) => {
+                    console.error('Erro ao sincronizar contas:', error);
+                });
+
+                // Funções de gravação na nuvem
+                window.cloudSaveClub = (c) => setDoc(doc(getClubsCol(), c.id), c).catch(e => {
+                    console.error(e);
+                    window.showToast(`Erro ao salvar clube: ${e.code || e.message}`, true);
+                });
+                window.cloudDeleteClub = (id) => deleteDoc(doc(getClubsCol(), id)).catch(console.error);
+
+                window.cloudSaveAthlete = (a) => setDoc(doc(getAthletesCol(), a.id), a).catch(e => {
+                    console.error(e);
+                    window.showToast(`Erro ao salvar atleta: ${e.code || e.message}`, true);
+                });
+                window.cloudDeleteAthlete = (id) => deleteDoc(doc(getAthletesCol(), id)).catch(console.error);
+
+                window.cloudSaveAccount = (acc) => setDoc(doc(getClubAccountsCol(), acc.id), acc).catch(console.error);
+                window.cloudDeleteAccount = (id) => deleteDoc(doc(getClubAccountsCol(), id)).catch(console.error);
+
+                window.cloudPushAll = async (clubsList, athletesList, accountsList) => {
+                    try {
+                        for (const c of clubsList) await setDoc(doc(getClubsCol(), c.id), c);
+                        for (const a of athletesList) await setDoc(doc(getAthletesCol(), a.id), a);
+                        for (const acc of accountsList) await setDoc(doc(getClubAccountsCol(), acc.id), acc);
+                        window.showToast('Tudo enviado! Os dispositivos agora estão sincronizados.');
+                    } catch (e) {
+                        console.error(e);
+                        window.showToast(`Erro ao enviar: ${e.code || e.message}`, true);
+                    }
+                };
+
+                window.cloudPullAll = async () => {
+                    try {
+                        const [cSnap, aSnap, accSnap] = await Promise.all([
+                            getDocsFromServer(getClubsCol()),
+                            getDocsFromServer(getAthletesCol()),
+                            getDocsFromServer(getClubAccountsCol())
+                        ]);
+                        const cList = cSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+                        const aList = aSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+                        const accList = accSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+                        window.applyCloudClubs(cList);
+                        window.applyCloudAthletes(aList);
+                        window.applyCloudAccounts(accList);
+                        setCloudIndicator('online', `Nuvem ao vivo (${cList.length} clubes • servidor)`);
+                        window.showToast(`Servidor: ${cList.length} clubes e ${aList.length} atletas.`);
+                    } catch (e) {
+                        console.error(e);
+                        setCloudIndicator('error', `Erro sync: ${e.code || 'rede'}`);
+                        window.showToast(`Erro ao baixar do servidor: ${e.code || e.message}`, true);
+                    }
+                };
+
+                setCloudIndicator('online', 'Nuvem conectada');
+            } catch (err) {
+                console.error('Erro ao iniciar Firebase:', err);
+                setCloudIndicator('error', `Offline: ${err.code || 'Firebase'}`);
+                window.showToast('Falha ao conectar ao Firebase.', true);
+            }
+        }
+
+        initCloudStorage();
+    </script>
+</body>
+</html>
